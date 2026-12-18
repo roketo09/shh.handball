@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>部活日記</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f6feb">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="部活日記">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--tx:#1d2330;--sub:#667085;--line:#e3e6ec;--ac:#1f6feb;--acx:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root{--bg:#14171d;--card:#1d222b;--tx:#e8ebf1;--sub:#98a1b3;--line:#2e3542;--ac:#5b9bff;--acx:#0b1220}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.6 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
+main{max-width:640px;margin:0 auto;padding:16px}
+h1{font-size:20px;margin:4px 0 12px}
+h2{font-size:15px;margin:0 0 8px;color:var(--sub)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+textarea,input{width:100%;font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px}
+textarea{min-height:76px;resize:vertical}
+label{display:block;font-size:13px;color:var(--sub);margin:10px 0 4px}
+button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--tx);border-radius:8px;padding:8px 14px;cursor:pointer}
+button.pri{background:var(--ac);color:var(--acx);border-color:var(--ac)}
+.stars{display:flex;gap:6px}.stars button{flex:1;padding:8px 0}
+.stars button.on{background:var(--ac);color:var(--acx);border-color:var(--ac)}
+.row{display:flex;gap:8px;align-items:center;margin-top:10px}.sp{flex:1}
+.m{border-top:1px solid var(--line);padding:10px 0}.m:first-child{border-top:0}
+.m .r{color:var(--ac);margin-left:6px}.m p{margin:2px 0;white-space:pre-wrap;word-break:break-word}
+.tag{font-size:12px;color:var(--sub)}
+#banner{font-weight:600}
+#banner.todo{background:var(--ac);color:var(--acx);border-color:var(--ac)}
+#banner.ok{color:var(--sub);font-weight:400}
+#practice{white-space:pre-wrap}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>部活日記</h1>
+
+<div id="login" class="card" hidden>
+  <h2>はじめに：個人コードを入力</h2>
+  <input id="code" type="text" autocapitalize="characters" placeholder="顧問・部長から渡された個人コード">
+  <div class="row"><span id="lmsg" class="tag"></span><span class="sp"></span><button class="pri" id="go">入る</button></div>
+</div>
+
+<div id="app" hidden>
+  <div id="push" class="card" hidden>
+    <div id="pushtxt" class="tag"></div>
+    <div class="row" id="pushrow"><button class="pri" id="pushbtn">🔔 通知をオンにする</button></div>
+  </div>
+  <div class="card row" style="margin-top:0">
+    <input type="date" id="date" style="width:auto">
+    <span class="sp"></span><span id="who" class="tag"></span><button id="out">コード変更</button>
+  </div>
+  <div id="banner" class="card"></div>
+  <div class="card">
+    <h2>今日の練習（カレンダーより）</h2>
+    <div id="practice"></div>
+  </div>
+  <div class="card">
+    <h2>自分の記録</h2>
+    <label for="goal">今日の目標</label>
+    <textarea id="goal"></textarea>
+    <label>今日の評価（1〜5）</label>
+    <div class="stars" id="stars"></div>
+    <label for="note">ひとこと振り返り</label>
+    <textarea id="note"></textarea>
+    <div class="row"><span id="msg" class="tag"></span><span class="sp"></span><button class="pri" id="save">保存</button></div>
+  </div>
+  <div class="card">
+    <div class="row" style="margin:0 0 8px"><h2 style="margin:0">みんなの記録</h2><span class="sp"></span><button id="reload">更新</button></div>
+    <div id="status" class="tag" style="margin-bottom:6px"></div>
+    <div id="team"></div>
+  </div>
+</div>
+</main>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js"></script>
+<script>
+// ★ここを自分の値に書き換える（手順の2と4で入手）
+var CONFIG = {
+  API_URL: 'https://script.google.com/macros/s/AKfycbwLAAs6B_ITthAtknpHPFbgyGQeu7BsdiWxpRf1PeQcZn-enMv3mr51ExmUQRbXWjst/exec',
+  VAPID: 'BG8iSJI-smnwhMNOA5rMCPnvIXmpcJNdrvmiF14evYmw1DIFTqUDBsMrhlAFLP8JkmjnWIKoSYf_zpEbtFLVzy8',
+  firebase: { apiKey: '', projectId: '', messagingSenderId: '', appId: '' }
+};
+
+(function(){
+  var $=function(i){return document.getElementById(i)};
+  var d=new Date(),p=function(n){return String(n).padStart(2,"0")};
+  var today=d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate());
+  var code="",rating=0;
+  try{code=localStorage.getItem("diaryCode")||""}catch(e){}
+  $("date").value=today;
+
+  function api(action,data){
+    return fetch(CONFIG.API_URL,{method:"POST",body:JSON.stringify(Object.assign({action:action},data))}).then(function(r){return r.json()});
+  }
+  function say(t){$("msg").textContent=t;setTimeout(function(){$("msg").textContent=""},2500)}
+
+  var stars=$("stars");
+  for(var i=1;i<=5;i++){(function(n){var b=document.createElement("button");b.textContent=n;b.onclick=function(){rating=rating===n?0:n;paint()};stars.appendChild(b)})(i)}
+  function paint(){Array.prototype.forEach.call(stars.children,function(b,i){b.className=(i+1)===rating?"on":""})}
+
+  // ---- 通知 ----
+  var isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent);
+  var standalone=window.navigator.standalone||(window.matchMedia&&matchMedia("(display-mode: standalone)").matches);
+  var canPush="serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window&&typeof firebase!=="undefined";
+  function showPush(msg,btn){$("push").hidden=false;$("pushtxt").textContent=msg;$("pushrow").hidden=!btn}
+  async function subscribe(){
+    var reg=await navigator.serviceWorker.register("sw.js");
+    await navigator.serviceWorker.ready;
+    if(!firebase.apps.length)firebase.initializeApp(CONFIG.firebase);
+    var t=await firebase.messaging().getToken({vapidKey:CONFIG.VAPID,serviceWorkerRegistration:reg});
+    if(!t)return false;
+    var r=await api("registerToken",{code:code,token:t});
+    return !!(r&&r.ok);
+  }
+  function pushInit(){
+    if(!canPush){
+      if(isIOS&&!standalone)showPush("iPhoneで通知を受け取るには、Safariの共有ボタン →「ホーム画面に追加」をして、ホーム画面のアイコンから開いてください。",false);
+      return;
+    }
+    if(Notification.permission==="granted"){$("push").hidden=true;subscribe().catch(function(){});return}
+    if(Notification.permission==="denied"){showPush("通知がブロックされています。端末またはブラウザの設定で、このアプリの通知を許可してください。",false);return}
+    showPush("練習の日に、まだ書いていないとお知らせが届きます。",true);
+  }
+  $("pushbtn").onclick=async function(){
+    try{
+      var perm=await Notification.requestPermission();
+      if(perm!=="granted"){pushInit();return}
+      var ok=await subscribe();
+      if(ok){$("push").hidden=true;say("通知をオンにしました")}else showPush("通知の登録に失敗しました。もう一度お試しください。",true);
+    }catch(e){showPush("通知の登録に失敗しました。設定を確認してください。",true)}
+  };
+
+  // ---- 画面 ----
+  function render(r){
+    if(!r||r.error){$("app").hidden=true;$("login").hidden=false;$("lmsg").textContent=code?"コードが違います":"";return}
+    $("login").hidden=true;$("app").hidden=false;
+    $("who").textContent=r.name+"さん";
+    $("practice").textContent=r.practice||"予定はありません";
+    var b=$("banner"),isToday=($("date").value||today)===today;
+    if(r.mine){b.textContent="✓ 記入ずみ（今月 "+r.monthDays+" 日）";b.className="card ok"}
+    else{b.textContent=(isToday?"今日":"この日")+"はまだ記入していません";b.className="card todo"}
+    $("status").textContent="記入 "+r.team.length+"/"+r.total+"人"+(r.missing.length?"　未記入："+r.missing.join("、"):"　全員記入ずみ");
+    var me=r.mine||{};
+    $("goal").value=me.goal||"";$("note").value=me.note||"";rating=me.rating||0;paint();
+    var box=$("team");box.textContent="";
+    if(!r.team.length){var s=document.createElement("span");s.className="tag";s.textContent="まだ記入がありません";box.appendChild(s)}
+    r.team.forEach(function(e){
+      var w=document.createElement("div");w.className="m";
+      var h=document.createElement("b");h.textContent=e.name;
+      var st=document.createElement("span");st.className="r";st.textContent=e.rating?"★"+e.rating:"";h.appendChild(st);w.appendChild(h);
+      [["目標",e.goal],["振り返り",e.note]].forEach(function(x){if(!x[1])return;var q=document.createElement("p");q.textContent=x[0]+"："+x[1];w.appendChild(q)});
+      box.appendChild(w);
+    });
+  }
+  var first=true;
+  function load(){
+    api("getDay",{code:code,date:$("date").value||today}).then(function(r){
+      render(r);
+      if(first&&r&&!r.error){first=false;pushInit()}
+    }).catch(function(){say("通信に失敗しました")});
+  }
+  $("go").onclick=function(){code=$("code").value.trim();try{localStorage.setItem("diaryCode",code)}catch(e){}first=true;load()};
+  $("out").onclick=function(){code="";try{localStorage.removeItem("diaryCode")}catch(e){}$("app").hidden=true;$("login").hidden=false;$("code").value=""};
+  $("date").onchange=load;$("reload").onclick=load;
+  $("save").onclick=function(){
+    api("save",{code:code,date:$("date").value||today,goal:$("goal").value.trim(),rating:rating,note:$("note").value.trim()}).then(function(r){
+      if(r&&r.ok){say("保存しました");load()}else say("保存できませんでした");
+    }).catch(function(){say("通信に失敗しました")});
+  };
+  if(code)load();else $("login").hidden=false;
+})();
+</script>
+</body>
+</html>
