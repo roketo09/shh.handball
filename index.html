@@ -58,7 +58,7 @@ button.pri{background:var(--ac);color:var(--acx);border-color:var(--ac)}
   </div>
   <div id="banner" class="card"></div>
   <div class="card">
-    <h2>今日の練習（カレンダーより）</h2>
+    <h2>今日の練習</h2>
     <div id="practice"></div>
   </div>
   <div class="card">
@@ -145,7 +145,8 @@ var CONFIG = {
     $("who").textContent=r.name+"さん";
     $("practice").textContent=r.practice||"予定はありません";
     var b=$("banner"),isToday=($("date").value||today)===today;
-    if(r.mine){b.textContent="✓ 記入ずみ（今月 "+r.monthDays+" 日）";b.className="card ok"}
+    if(r.mine&&r.mine.rating){b.textContent="✓ 記入ずみ（今月 "+r.monthDays+" 日）";b.className="card ok"}
+    else if(r.mine){b.textContent="目標は記入ずみ。評価と振り返りがまだです";b.className="card todo"}
     else{b.textContent=(isToday?"今日":"この日")+"はまだ記入していません";b.className="card todo"}
     $("status").textContent="記入 "+r.team.length+"/"+r.total+"人"+(r.missing.length?"　未記入："+r.missing.join("、"):"　全員記入ずみ");
     var me=r.mine||{};
